@@ -25,6 +25,7 @@
 #include "Commands.h"
 #include "SumatraPDF.h"
 #include "MainWindow.h"
+#include "Theme.h"
 #include "GlobalHotkeys.h"
 #include "ExplorerQuickLook.h"
 #include "ReadAloud.h"
@@ -38,13 +39,13 @@
 #include "gui/DocCanvas.h"
 #include "AnnotEditToolbar.h"
 #include "Settings.h"
-#include "Theme.h"
 #include "AppSettings.h"
 #include "Translations.h"
 
 #if OS_WIN
 
 #include <commctrl.h>
+#include <dwmapi.h>
 
 // gpui's win32 window class (ext/gpui/gpui.cpp)
 static const WCHAR* kGpuiWndClass = L"GpuiSystemMonitor";
@@ -57,6 +58,8 @@ struct NativeWin {
     bool isFullScreen = false;
     long nonFullScreenWindowStyle = 0;
     Rect nonFullScreenFrameRect;
+    // -1 until applied: DWM's frame follows the theme, not the system
+    int darkFrame = -1;
 };
 
 static Vec<NativeWin> gNativeWins;
@@ -268,6 +271,22 @@ void AppShellFrameChanged(MainWindow* win) {
     }
     uint flags = SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE;
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, flags);
+}
+
+// orig's DarkModeApplyToTitleBar: gpui sets DWM's dark mode from the system, so
+// a dark theme on a light system gets a light frame. Take the theme's.
+void AppShellSyncFrameTheme(MainWindow* win) {
+    NativeWin* nw = NativeWinOf(win);
+    if (!nw || !nw->hwnd) {
+        return;
+    }
+    int dark = IsLightColor(ThemeWindowBackgroundColor()) ? 0 : 1;
+    if (dark == nw->darkFrame) {
+        return;
+    }
+    nw->darkFrame = dark;
+    BOOL on = dark ? TRUE : FALSE;
+    DwmSetWindowAttribute(nw->hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &on, sizeof(on));
 }
 
 struct SystemMenuAt {
@@ -794,6 +813,11 @@ static LRESULT CALLBACK ShellSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
             // System theme (no-op unless Theme = System)
             if (lp && str::EqI(ToUtf8Temp(WStr((const WCHAR*)lp)), StrL("ImmersiveColorSet"))) {
                 UpdateThemeAfterSystemColorChange();
+                // gpui puts DWM's frame back to the system's mode: apply the
+                // theme's (the theme change above did it only if it changed)
+                if (MainWindow* win = WinOf(hwnd)) {
+                    AppShellSyncFrameTheme(win);
+                }
             }
             // high contrast can be toggled at any time (Alt+Shift+PrtScr)
             UpdateThemeAfterHighContrastChange();
@@ -1001,6 +1025,8 @@ void AppShellForgetNativeHwnd(MainWindow* win) {
 void AppShellEnableFileDrop(MainWindow*) {}
 
 void AppShellFrameChanged(MainWindow*) {}
+
+void AppShellSyncFrameTheme(MainWindow*) {}
 
 void AppShellOpenSystemMenu(MainWindow*, Rect) {}
 

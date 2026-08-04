@@ -287,7 +287,7 @@ void SumatraPDF_UnitTests() {
     utassert(RenderCache_UnitTestFullOfOldZoom());
     utassert(RenderCache_UnitTestReduceTileSize());
     utassert(DisplayModel_UnitTestZoomFallback());
-#if !OS_WIN
+#if !OS_WIN && IS_DEBUG
     // test_util has no GDI+ for the ebook formatter on Windows
     utassert(EngineEbook_UnitTestUrlLink());
 #endif

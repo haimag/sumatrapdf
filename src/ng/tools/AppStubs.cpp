@@ -17,6 +17,9 @@
 #include "Translations.h"
 #include "EmbeddedResources.h"
 #include "Installer.h"
+#if OS_DARWIN
+#include "FileAssociations.h"
+#endif
 #include "SumatraPDF.h"
 
 // EngineMupdf asks the app how the user configured ebook rendering
@@ -56,6 +59,13 @@ bool CanAccessDisk() {
 
 #if OS_WIN
 bool CanInstallPortable() {
+    return false;
+}
+#endif
+
+#if OS_DARWIN
+// FileAssociations_mac.mm is part of the app target; the tools have no bundle
+bool CanConfigureFileAssociations() {
     return false;
 }
 #endif
